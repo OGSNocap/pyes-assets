@@ -15,9 +15,9 @@ const PYES = {
 };
 
 const FORMATS = {
-  petit: { nom: 'Petit', pieces: 110, taille: 'env. 27 × 22 cm', pour: 'parfait pour les enfants', prix: 34.90, vue: [8, 6] },
-  moyen: { nom: 'Moyen', pieces: 520, taille: 'env. 53 × 43 cm', pour: 'à faire en famille', prix: 49.90, vue: [12, 9] },
-  grand: { nom: 'Grand', pieces: 1014, taille: 'env. 74 × 49 cm', pour: 'pour les plus patients', prix: 74.90, vue: [16, 12] }
+  petit: { nom: 'Petit', pieces: 110, taille: 'env. 27 × 22 cm', pour: 'parfait pour les enfants', prix: 34.90, vue: [8, 6], print: [3150, 2550] },
+  moyen: { nom: 'Moyen', pieces: 520, taille: 'env. 53 × 43 cm', pour: 'à faire en famille', prix: 49.90, vue: [12, 9], print: [6300, 5100] },
+  grand: { nom: 'Grand', pieces: 1014, taille: 'env. 74 × 49 cm', pour: 'pour les plus patients', prix: 74.90, vue: [16, 12], print: [8700, 5768] }
 };
 
 /* Variantes Shopify (produit « Puzzle photo personnalisé », relié à Printify) */
@@ -220,8 +220,8 @@ function studio() {
   let dims = { W: 600, H: 450 };
   const draw = (animate) => {
     const f = FORMATS[form.format.value], portrait = form.orientation.value === 'portrait';
-    const [a, b] = f.vue, cols = portrait ? b : a, rows = portrait ? a : b, W = portrait ? 450 : 600, H = portrait ? 600 : 450;
-    box.classList.toggle('is-portrait', portrait);
+    const [a, b] = f.vue, cols = portrait ? b : a, rows = portrait ? a : b, r = f.print[1] / f.print[0], W = portrait ? Math.round(600 * r) : 600, H = portrait ? 600 : Math.round(600 * r);
+    box.classList.toggle('is-portrait', portrait); svg.style.aspectRatio = `${W}/${H}`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const ps = pieces(cols, rows, W, H, 7), src = photo ? photo.url : `${window.PYES_BASE||''}img/${TERRI[terri].img}-hero.webp`;
     dims = { W, H };
@@ -294,11 +294,51 @@ function studio() {
   const out = $('#qte-val');
   $$('[data-qte]').forEach((b) => b.addEventListener('click', () => { qte = Math.max(1, Math.min(9, qte + Number(b.dataset.qte))); out.textContent = qte; draw(false); }));
   $$('[data-pick]').forEach((b) => b.addEventListener('click', () => { form.format.value = b.dataset.pick; draw(true); }));
+  /* Rend la photo telle que cadrée (zoom + position), au format exact d'impression, puis l'ajoute au panier Shopify. */
+  const rendu = () => new Promise((ok, ko) => {
+    const f = FORMATS[form.format.value], portrait = form.orientation.value === 'portrait';
+    const [pw, ph] = portrait ? [f.print[1], f.print[0]] : f.print;
+    const s0 = Math.max(pw / photo.w, ph / photo.h) * crop.z;          // échelle « impression »
+    const natW = pw / s0, natH = ph / s0;                               // zone visible, en pixels de la photo
+    let outW = Math.min(pw, Math.round(natW)), outH = Math.round(outW * ph / pw); // jamais plus grand que la photo d'origine
+    const MAX = 16e6; if (outW * outH > MAX) { const r = Math.sqrt(MAX / (outW * outH)); outW = Math.floor(outW * r); outH = Math.floor(outH * r); }
+    const sx = (photo.w - natW) * crop.x, sy = (photo.h - natH) * crop.y;
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, outW, outH);
+      g.drawImage(im, sx, sy, natW, natH, 0, 0, outW, outH);
+      c.toBlob((b) => b ? ok(b) : ko(new Error('rendu')), 'image/jpeg', 0.92);
+    };
+    im.onerror = ko; im.src = photo.url;
+  });
+  let envoi = false;
+  const envoyer = async () => {
+    if (envoi) return; envoi = true;
+    const btn = form.querySelector('[type=submit]'), st = $('#atelier-statut'), txt = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Envoi de ta photo…'; }
+    if (st) st.textContent = 'Envoi de ta photo en haute définition, quelques secondes…';
+    try {
+      const o = form.orientation.value === 'portrait' ? 'portrait' : 'paysage', blob = await rendu();
+      const fd = new FormData();
+      fd.append('id', VARIANTES[form.format.value][o]);
+      fd.append('quantity', qte);
+      fd.append('properties[Photo]', new File([blob], 'pyes-' + Date.now().toString(36) + '.jpg', { type: 'image/jpeg' }));
+      fd.append('properties[Photo d\'origine]', photo.nom);
+      fd.append('properties[_cadrage]', JSON.stringify({ x: +crop.x.toFixed(4), y: +crop.y.toFixed(4), z: +crop.z.toFixed(3), w: photo.w, h: photo.h }));
+      const r = await fetch('/cart/add.js', { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('cart ' + r.status);
+      location.href = '/cart';
+    } catch (err) {
+      envoi = false; if (btn) { btn.disabled = false; btn.innerHTML = txt; }
+      if (st) st.textContent = 'L\'envoi n\'a pas marché. Vérifie ta connexion et réessaie.';
+    }
+  };
   draw(false);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!photo) { $('#photo-err').textContent = 'Ajoute d\'abord ta photo : c\'est elle qui sera imprimée.'; file.focus(); return; }
-    if (PYES.boutique) { const o = form.orientation.value === 'portrait' ? 'portrait' : 'paysage'; location.href = PYES.boutique + '/products/' + FICHES[o] + '?variant=' + VARIANTES[form.format.value][o] + '&ref=atelier'; return; } // la photo se dépose sur la fiche Shopify (personnalisation Printify)
+    if (PYES.boutique) { envoyer(); return; } // la photo cadrée part avec l'article du panier
     cart.push({ id: 'p' + Date.now().toString(36), format: form.format.value, orientation: form.orientation.value, qte, mini: photo.mini, fichier: photo.nom, cadrage: { ...crop } });
     saveCart();
     $('#atelier-statut').textContent = 'Ajouté à ton panier.';

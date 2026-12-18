@@ -235,7 +235,7 @@ function studio() {
     });
     $('#prev-note').textContent = photo ? `${f.nom} · ${f.pieces} pièces · ${f.taille}. Le découpage réel compte ${f.pieces} pièces.` : `Exemple avec un paysage. Ajoute ta photo pour voir ton puzzle.`;
     $('#atelier-prix').textContent = euro(f.prix * qte);
-    const fo = $('#atelier-fois'); if (fo) fo.textContent = `ou en 3 fois : ${fois(f.prix * qte, 3)}, selon éligibilité. Attention ! Un crédit coûte de l'argent et doit être remboursé.`;
+    const fo = $('#atelier-fois'); if (fo) fo.textContent = `ou en 4 fois avec PayPal : ${fois(f.prix * qte, 4)}, selon éligibilité. Attention ! Un crédit coûte de l'argent et doit être remboursé.`;
     if (photo) quality();
   };
   window.PYES_preview = draw;
@@ -471,7 +471,7 @@ function assistant() {
     delai: () => `Compte ${PYES.delai} entre ta commande et la livraison. Tu reçois ton numéro de suivi par e-mail dès l'expédition.`,
     livraison: () => 'On livre en Guadeloupe, en Martinique, en Guyane, à La Réunion, à Saint-Martin et à Saint-Barthélemy. La livraison est comprise dans le prix.',
     photo: () => 'Une photo nette, prise de jour, en taille originale (pas une capture d\'écran). L\'atelier te prévient si elle est trop petite pour le format choisi.',
-    paiement: () => 'Par carte bancaire, PayPal, ou en 3 ou 4 fois selon ton éligibilité (attention ! un crédit coûte de l\'argent et doit être remboursé). Le paiement se fait sur une page sécurisée : ta carte n\'est jamais transmise à PYÈS.',
+    paiement: () => 'Par carte bancaire ou PayPal, et en 4 fois avec PayPal selon ton éligibilité (attention ! un crédit coûte de l\'argent et doit être remboursé). Le paiement se fait sur une page sécurisée : ta carte n\'est jamais transmise à PYÈS.',
     probleme: () => 'Colis abîmé, mal imprimé ou pas arrivé ? Écris-nous à pyes.contact@gmail.com dans les 30 jours suivant la livraison, avec ton numéro de commande et une photo. On le refait ou on te rembourse, sans renvoyer le colis.',
     suivi: () => 'Tu reçois un e-mail avec le numéro de suivi dès que ton colis part. Tu peux aussi le retrouver sur la page « Suivre ma commande ».'
   };
